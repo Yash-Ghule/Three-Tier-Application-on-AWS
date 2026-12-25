@@ -1,163 +1,76 @@
-# 🚀 Three-Tier Application Deployment & Monitoring on AWS
+# Three-Tier Application on AWS
 
-## 📌 Overview
+A book-list app deployed on AWS as three separate tiers, each on its own EC2 instance, with Prometheus and Grafana monitoring the servers.
 
-This project demonstrates the deployment of a **production-style three-tier web application** on AWS along with **infrastructure monitoring and observability**.
+## Architecture
 
-The system is designed with clear separation of concerns:
-
-* **Frontend Layer** – User Interface
-* **Backend Layer** – API & Business Logic
-* **Database Layer** – Persistent Storage
-
-Additionally, the system is monitored using **Prometheus, Grafana, and Node Exporter** to track performance and system health.
-
----
-
-## 🏗️ Architecture
-
-```
-User → Frontend (React + Node) → Backend (Node API) → Database (MySQL)
+```mermaid
+flowchart LR
+    User["Browser"] -->|"loads the site"| FE["Frontend EC2<br/>React"]
+    User -->|"API calls"| BE["Backend EC2<br/>Node.js + Express"]
+    subgraph VPC["AWS VPC"]
+        FE
+        BE -->|"MySQL 3306"| DB["Database EC2<br/>MySQL"]
+        Prom["Prometheus"] --> Graf["Grafana"]
+    end
+    Prom -.->|"scrapes Node Exporter"| FE
+    Prom -.-> BE
+    Prom -.-> DB
 ```
 
-### Key Components:
+| Tier | Runs | Reachable from |
+| --- | --- | --- |
+| Frontend | React app | The internet |
+| Backend | Express REST API | The browser, on the API port |
+| Database | MySQL | The backend only |
 
-* **Frontend:** React + Node.js (served on EC2)
-* **Backend:** Node.js API server (separate EC2)
-* **Database:** MySQL (separate EC2 instance)
-* **Monitoring Stack:**
+The React code runs in the visitor's browser, so the browser calls the backend directly. That is why the backend's API port has to be reachable from outside the VPC, while the database is not.
 
-  * Prometheus
-  * Grafana
-  * Node Exporter
+## Monitoring
 
----
+Node Exporter runs on the EC2 instances, Prometheus collects the metrics, and Grafana dashboards show CPU, memory and disk use.
 
-## ☁️ AWS Infrastructure
+## API
 
-* **EC2 Instances:**
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/books` | List books |
+| `POST` | `/books` | Add a book |
+| `PUT` | `/books/:id` | Update a book |
+| `DELETE` | `/books/:id` | Delete a book |
 
-  * Frontend Server
-  * Backend Server
-  * Database Server
+## Run it locally
 
-* **Networking:**
+You need Node.js 18 or later and MySQL.
 
-  * All instances deployed within the same **VPC**
-  * Controlled communication between tiers
+```bash
+# Database: creates the "test" database with three sample books
+mysql -u root -p < backend/test.sql
 
-* **Security Groups:**
+# Backend
+cd backend
+cp .env.example .env         # add your MySQL details, and set APP_PORT=8080
+npm install
+npm start
 
-  * Frontend → Public (HTTP access)
-  * Backend → Restricted access (only frontend)
-  * Database → Accessible only from backend
+# Frontend, in a second terminal
+cd client
+cp .env.example .env         # set REACT_APP_API_BASE_URL=http://localhost:8080
+npm install
+npm start
+```
 
----
+## Deploy it on AWS
 
-## ⚙️ Deployment Steps
+1. Launch three EC2 instances in one VPC, one for each tier.
+2. Set the security groups: the frontend and the API port open to visitors, MySQL (3306) open only to the backend's security group, and SSH open only to your own IP address.
+3. On the database instance, install MySQL, load `backend/test.sql`, and create a user for the backend.
+4. On the backend instance, fill in `backend/.env` and start the API. A `Dockerfile` is included.
+5. On the frontend instance, set `REACT_APP_API_BASE_URL` to the backend's address **before** running `npm run build`. React reads it at build time, so a new address needs a new build.
+6. Install Node Exporter on the instances, add them as Prometheus targets, and connect Prometheus to Grafana.
 
-### 1. Infrastructure Setup
+## What I would change next
 
-* Launched multiple EC2 instances for each tier
-* Configured security groups for controlled communication
-* Ensured proper network isolation between tiers
-
----
-
-### 2. Frontend Deployment
-
-* Installed Node.js and required dependencies
-* Built React application
-* Served application on port 80
-* Configured API endpoint to communicate with backend
-
----
-
-### 3. Backend Deployment
-
-* Installed Node.js and dependencies
-* Cloned backend repository
-* Started API server
-* Ensured backend is accessible from frontend
-
----
-
-### 4. Database Setup
-
-* Installed MySQL on EC2 instance
-* Configured database for backend connectivity
-* Ensured database access is restricted to backend only
-
----
-
-### 5. Integration & Validation
-
-* Verified frontend-to-backend communication
-* Ensured backend can query database successfully
-* Tested full end-to-end application flow
-
----
-
-## 📊 Monitoring & Observability
-
-### Tools Used:
-
-* **Node Exporter** – Collect system-level metrics
-* **Prometheus** – Metrics collection & storage
-* **Grafana** – Visualization dashboards
-
----
-
-### Monitoring Setup:
-
-1. Installed Node Exporter on EC2 instances
-2. Configured Prometheus to scrape metrics
-3. Integrated Prometheus with Grafana
-4. Created dashboards to visualize:
-
-   * CPU Usage
-   * Memory Usage
-   * Disk Utilization
-   * System Performance Metrics
-
----
-
-## 🔐 Security & Best Practices
-
-* Implemented **tier-based access control**
-* Restricted backend and database exposure
-* Used **security groups** for controlled communication
-* Ensured minimal public exposure (only frontend)
-
----
-
-## 🧠 Key Learnings
-
-* Understanding of **multi-tier architecture on cloud**
-* Practical experience with **AWS infrastructure setup**
-* Importance of **network isolation and security**
-* Hands-on exposure to **monitoring and observability tools**
-* Debugging real-world deployment issues
-
----
-
-## 📌 Future Improvements
-
-* Use **RDS instead of MySQL on EC2**
-* Implement **Load Balancer (ALB)**
-* Add **Auto Scaling**
-* Containerize application using **Docker**
-* Automate deployment using **CI/CD pipelines**
-
----
-
-## 🏁 Conclusion
-
-This project demonstrates a complete **end-to-end DevOps workflow**, including:
-
-* Infrastructure provisioning
-* Application deployment
-* Networking & security
-* Monitoring & observability
-
-It reflects practical understanding of deploying and managing scalable systems on AWS.
+- Put Nginx or a load balancer in front, so the backend no longer needs a public port.
+- Move MySQL to Amazon RDS.
+- Define the infrastructure in Terraform and deploy through CI/CD.

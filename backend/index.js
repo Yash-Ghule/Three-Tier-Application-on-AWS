@@ -12,11 +12,11 @@ app.use(cors());
 app.use(express.json());
 app.use(morgan('common'));
 const db = mysql.createConnection({
-  host: process.env.DB_HOST ,
+  host: process.env.DB_HOST,
   user: process.env.DB_USERNAME,
   password: process.env.DB_PASSWORD,
-  port: process.env.PORT,
-  database: "test",
+  port: process.env.DB_PORT || 3306,
+  database: process.env.DB_NAME || "test",
 });
 
 app.get("/", (req, res) => {
@@ -77,6 +77,7 @@ app.put("/books/:id", (req, res) => {
   });
 });
 
-app.listen(80, () => {
-  console.log("Connected to backend.");
+const port = process.env.APP_PORT || 80;
+app.listen(port, () => {
+  console.log(`Backend listening on port ${port}`);
 });
